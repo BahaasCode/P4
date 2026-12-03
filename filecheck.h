@@ -18,3 +18,5 @@ void fs_release(const char *name, int writing);
 
 
 char fs_status(const char *name);
+
+#endif

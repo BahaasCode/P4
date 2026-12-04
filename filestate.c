@@ -25,8 +25,7 @@ static struct entry *find ( const char *name)
 
 
 
-int fs_acquire(const char *name, int writing)
-{
+int fs_acquire(const char *name, int writing){
     pthread_mutex_lock(&lock);
 
     struct entry *e = find(name);
@@ -71,8 +70,7 @@ int fs_acquire(const char *name, int writing)
 }
 
 
-void fs_release(const char *name, int writing)
-{
+void fs_release (const char *name, int writing) {
     pthread_mutex_lock(&lock);
     struct entry *e = find(name);
     if (e) {
@@ -85,8 +83,7 @@ void fs_release(const char *name, int writing)
 }
 
 
-char fs_status(const char *name)
-{
+char fs_status (const char *name) {
     pthread_mutex_lock(&lock);
     struct entry *e = find(name);
     char status = '-';

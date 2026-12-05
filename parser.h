@@ -29,4 +29,3 @@ enum parse_status parse_message(const char *buf, size_t n, struct message *m, si
 int parse_uint(const struct field *f, unsigned long *out);
 
 #endif // PARSER_H
-

@@ -1,5 +1,6 @@
 #include "parser.h"
 #include <string.h>
+#include <limits.h>
 
 /* 
 Turns a stream of bytes arriving on a socket into individual messages. 
@@ -20,62 +21,48 @@ kinds[] = {
 
 //returns OK if a complete message was parsed
 int parse_uint(const struct field *f, unsigned long *out) {
-    if (f->len == 0 || f->len > 20) return -1; // too long for a 64-bit integer
-
-    char buf[21];
-    memcpy(buf, f->p, f->len);
-    buf[f->len] = '\0'; //null terminate
-    char *endptr;
-    unsigned long val = strtoul(buf, &endptr, 10);
-
-    if (endptr != buf + f->len) return -1; // not all characters were consumed
-
-    *out = val;
+    unsigned long value = 0;
+    if (!f->len) return -1;
+    for (size_t i = 0; i < f->len; i++) {
+        unsigned char c = f->p[i];
+        if (c < '0' || c > '9' || value > (ULONG_MAX - (c-'0')) / 10)
+            return -1;
+        value = value * 10 + c - '0';
+    }
+    *out = value;
     return 0;
 }
 
 enum parse_status parse_message(const char *buf, size_t n, struct message *m, size_t *used) {
-    if (n < 3) return PARSE_INCOMPLETE; // need at least 3 bytes for the message type
-
-    if (buf[2] != '|') return PARSE_BAD; 
-
-    // Check for a valid message type
-    for (size_t i = 0; i < sizeof(kinds)/sizeof(kinds[0]); ++i) {
-        if (strncmp(buf, kinds[i].code, 2) == 0) {
-            m->type = kinds[i].type;
-            m->nfields = kinds[i].nfields;
-            break;
+    *used = 0;
+    if (n < 3) return PARSE_INCOMPLETE;
+    if (buf[2] != '|') return PARSE_BAD;
+    size_t k;
+    for (k = 0; k < sizeof(kinds)/sizeof(kinds[0]); k++)
+        if (!memcmp(buf, kinds[k].code, 2)) break;
+    if (k == sizeof(kinds)/sizeof(kinds[0])) return PARSE_BAD;
+    m->type = kinds[k].type;
+    m->nfields = kinds[k].nfields;
+    size_t pos = 3;
+    for (int i = 0; i < m->nfields; i++) {
+        size_t len;
+        if (m->type == MSG_WR && i == 2) {
+            unsigned long count;
+            if (parse_uint(&m->fields[1], &count)) return PARSE_BAD;
+            if (count >= n - pos) return PARSE_INCOMPLETE;
+            len = count;
+            if (buf[pos + len] != '|') {
+                *used = pos + len + 1;
+                return PARSE_BAD;
+            }
+        } else {
+            const char *end = memchr(buf + pos, '|', n - pos);
+            if (!end) return PARSE_INCOMPLETE;
+            len = end - (buf + pos);
         }
+        m->fields[i] = (struct field){buf + pos, len};
+        pos += len + 1;
     }
-
-    // If no valid message type was found
-    if (m->nfields == 0 && m->type != MSG_LI) {
-        return PARSE_BAD;
-    }
-
-    int k = -1;
-
-    // parse fields based on the expected number of fields
-    const char *p = buf + 2; // Move past the message type
-    size_t remaining = n - 2;
-    for(int i = 0; i < m->nfields; ++i) {
-        if (remaining == 0) return PARSE_INCOMPLETE;
-
-        const char *field_start = p;
-        while (remaining > 0 && *p != ' ' && *p != '\n'){
-            p++;
-            remaining--;
-        }
-
-        m->fields[i].p = field_start;
-        m->fields[i].len = p - field_start;
-
-        if(remaining > 0 && *p == ' '){
-            p++; // Skip the space
-            remaining--;
-        }
-    }
-
-    *used = p - buf; // Total bytes consumed
+    *used = pos;
     return PARSE_OK;
 }

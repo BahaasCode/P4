@@ -72,12 +72,18 @@ int fs_acquire(const char *name, int writing){
 
 void fs_release (const char *name, int writing) {
     pthread_mutex_lock(&lock);
-    struct entry *e = find(name);
+    struct entry **p = &head;
+    while (*p && strcmp((*p)->name, name) != 0)
+        p = &(*p)->next;
+    struct entry *e = *p;
     if (e) {
-        if (writing)
-            e->writer = 0;
-        else if (e->readers > 0)
-            e->readers--;
+        if (writing) e->writer = 0;
+        else if (e->readers > 0) e->readers--;
+        if (!e->writer && !e->readers) {
+            *p = e->next;
+            free(e->name);
+            free(e);
+        }
     }
     pthread_mutex_unlock(&lock);
 }

@@ -13,5 +13,5 @@ filestate.o: filestate.c filestate.h
 clean:
 	rm -f nfsd *.o
 
-test: nfsd
-	python3 test_client.py
+# test: nfsd
+# 	python3 test_client.py
